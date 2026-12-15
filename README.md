@@ -65,6 +65,10 @@ Only the game itself ships in the image (`index.html`, `style.css`,
 served files stay root-owned so the `apache` user can read but not
 modify them.
 
+## License
+
+Apache License 2.0 — see [LICENSE](LICENSE).
+
 ## Tech
 
 Vanilla JS + Canvas 2D. All sprites are pixel grids in code

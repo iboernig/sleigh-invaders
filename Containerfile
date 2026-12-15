@@ -28,6 +28,8 @@ ARG GAME_VERSION=1.0.0
 LABEL org.opencontainers.image.title="sleigh-invaders" \
       org.opencontainers.image.description="Festive Space Invaders-style arcade game: Santa's Lightwell sleigh defends the presents and patches CVEs" \
       org.opencontainers.image.version="${GAME_VERSION}" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.source="https://github.com/iboernig/sleigh-invaders" \
       org.opencontainers.image.base.name="registry.access.redhat.com/hi/httpd:2.4"
 
 # The game is pure static content — no build step, just the docroot.
