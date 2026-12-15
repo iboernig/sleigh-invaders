@@ -1,0 +1,14 @@
+# Keep the build context minimal — only the game itself ships in the image.
+# Named .dockerignore so docker/BuildKit picks it up too; podman reads this
+# name as well (it only prefers .containerignore when both exist).
+.git
+.gitignore
+.dockerignore
+Containerfile
+README.md
+tests/
+
+# OS/editor noise (mirrors .gitignore)
+.DS_Store
+*.swp
+*~

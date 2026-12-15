@@ -48,6 +48,23 @@ through the game, dodging bombs, patching CVEs, and logging its progress
 until it wins or dies. (The page CSP intentionally blocks `eval`, so
 fetch-and-eval tricks won't work — paste it.)
 
+## Container
+
+Served by the Red Hat Hardened Images Apache image — CIS-hardened,
+signed, SBOM attached, non-root by design. The catalog entry is
+https://images.redhat.com/?name=httpd (registry endpoint
+`registry.access.redhat.com/hi/httpd`); the Containerfile pins the
+hardened `2.4` stream.
+
+    podman build -t sleigh-invaders .
+    podman run --rm -p 8080:8080 localhost/sleigh-invaders
+    # → http://localhost:8080
+
+Only the game itself ships in the image (`index.html`, `style.css`,
+`js/`) — the build context excludes the repo, docs, and tests, and the
+served files stay root-owned so the `apache` user can read but not
+modify them.
+
 ## Tech
 
 Vanilla JS + Canvas 2D. All sprites are pixel grids in code
