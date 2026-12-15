@@ -7,9 +7,26 @@ body {
   justify-content: center;
   font-family: "Courier New", monospace;
   overflow: hidden;
+  overscroll-behavior: none;      /* no pull-to-refresh on mobile */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;    /* no iOS long-press magnifier */
+  height: 100%;
+}
+@supports (height: 100dvh) {
+  body { height: 100dvh; }        /* stable height when the address bar collapses */
 }
 
-.cabinet { text-align: center; user-select: none; }
+/* Keep controls clear of notches and home indicators on phones. */
+.cabinet {
+  text-align: center;
+  user-select: none;
+  padding:
+    env(safe-area-inset-top)
+    env(safe-area-inset-right)
+    env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
 
 .marquee {
   color: #ffd23f;
@@ -40,6 +57,10 @@ canvas {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   background: #0a0e1c;
+  touch-action: none; /* the game owns every gesture on the canvas */
+}
+@supports (height: 100dvh) {
+  canvas { width: min(94vw, calc(min(80dvh, 840px) * 0.857)); }
 }
 
 .scanlines {

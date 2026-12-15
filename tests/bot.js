@@ -19,6 +19,7 @@
   const st = () => window.SI.Game.getState();
   const kd = (c) => window.dispatchEvent(new KeyboardEvent('keydown', { code: c }));
   const ku = (c) => window.dispatchEvent(new KeyboardEvent('keyup', { code: c }));
+  const cv = document.getElementById('game');
 
   async function play() {
     const log = [];
@@ -129,7 +130,111 @@
     return s;
   }
 
-  play().then((s) => {
+  // ---- touch smoke test ---------------------------------------------------
+  // Synthetic-pointer pass over the core touch paths: tap-to-start, drag
+  // steering, hold-to-autofire, GUI veto on icon taps, pause/resume and
+  // mute round-trip. Prints a pass/fail table; leaves the game PAUSED
+  // mid-level-1 so the keyboard pass can pick up from there.
+  async function touchSmoke() {
+    const pe = (type, gx, gy, id = 7) => {
+      const rect = cv.getBoundingClientRect();
+      cv.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, composed: true,
+        pointerId: id, pointerType: 'touch', isPrimary: true,
+        clientX: rect.left + (gx / cv.width) * rect.width,
+        clientY: rect.top + (gy / cv.height) * rect.height,
+      }));
+    };
+    const results = [];
+    const check = (name, pass, detail) => {
+      results.push({ name, pass: !!pass, detail: String(detail) });
+      console[pass ? 'log' : 'warn']('touch smoke:', name, pass ? 'ok' : 'FAIL', detail);
+      return pass;
+    };
+
+    if (st().state !== 'title') {
+      console.warn('touch smoke: run from the title screen, skipping');
+      return results;
+    }
+    window.SI.Input.isTouch = true; // force touch affordances on
+
+    // Tap to start.
+    pe('pointerdown', 240, 300);
+    pe('pointerup', 240, 300);
+    await sleep(450);
+    check('tap-to-start', ['intro', 'play'].includes(st().state), st().state);
+
+    // Tap past the intro (needs the 0.5s anti-double-tap guard to pass).
+    await sleep(600);
+    if (st().state === 'intro') {
+      pe('pointerdown', 240, 300);
+      pe('pointerup', 240, 300);
+      await sleep(250);
+    }
+    check('intro tap-through', st().state === 'play', st().state);
+    if (st().state !== 'play') return results;
+
+    // Drag steering + hold-to-autofire.
+    pe('pointerdown', 200, 480);
+    await sleep(280);
+    const s1 = st();
+    check('steering follows pointer', Math.abs(s1.playerX - 200) <= 30, s1.playerX);
+    check('autofire while holding', s1.bullets > 0 || s1.score > 0, 'b=' + s1.bullets + ' s=' + s1.score);
+
+    pe('pointermove', 360, 480);
+    await sleep(650);
+    const s2 = st();
+    check('drag to new x', Math.abs(s2.playerX - 360) <= 40, s2.playerX);
+    pe('pointerup', 360, 480);
+
+    // Pause icon + GUI veto: the icon tap must not steer.
+    const beforeX = st().playerX;
+    pe('pointerdown', 421, 541);
+    pe('pointerup', 421, 541);
+    await sleep(150);
+    const s3 = st();
+    check('pause icon pauses', s3.paused === true, s3.paused);
+    check('icon tap does not steer', Math.abs(s3.playerX - beforeX) <= 2, s3.playerX);
+
+    // Tap to resume.
+    pe('pointerdown', 240, 300);
+    pe('pointerup', 240, 300);
+    await sleep(150);
+    check('tap resumes', st().paused === false, st().paused);
+
+    // Mute icon round-trip.
+    pe('pointerdown', 458, 541);
+    pe('pointerup', 458, 541);
+    await sleep(120);
+    const muted = window.SI.Audio.muted;
+    pe('pointerdown', 458, 541);
+    pe('pointerup', 458, 541);
+    await sleep(120);
+    check('mute icon round-trip', muted === true && window.SI.Audio.muted === false,
+      muted + ' -> ' + window.SI.Audio.muted);
+
+    // Leave the game paused for the keyboard pass.
+    pe('pointerdown', 421, 541);
+    pe('pointerup', 421, 541);
+    await sleep(120);
+
+    console.table(results);
+    const failed = results.filter((r) => !r.pass);
+    console.log(failed.length
+      ? 'TOUCH SMOKE: ' + failed.length + ' FAILED'
+      : 'TOUCH SMOKE: ALL PASS');
+    return results;
+  }
+
+  (async () => {
+    // Touch smoke first (from the title screen), then the keyboard bot
+    // resumes wherever the smoke left off.
+    try {
+      await touchSmoke();
+    } catch (e) {
+      console.warn('touch smoke error:', e);
+    }
+    const s = await play();
     console.log('Bot finished:', s.state, '— score', s.score);
-  });
+  })();
 })();
