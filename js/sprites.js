@@ -54,6 +54,8 @@ window.SI = window.SI || {};
     A: '#3ddc5a',                 // grinch green
     C: '#4dd6ff',                 // cyan
     M: '#ff5ec4',                 // magenta
+    D: 'rgba(255,210,63,0.45)',   // beam soft edge
+    F: 'rgba(255,210,63,0.16)',   // beam faint glow
   };
 
   // ---- baking ---------------------------------------------------------------
@@ -244,6 +246,27 @@ window.SI = window.SI || {};
       '.wXXXGGXXXw.',
       '.wwwwwwwwww.',
     ],
+    // Lightwell beam, vertical (drawn rotated along its velocity).
+    // The baked alpha edges replace runtime shadowBlur, which is a
+    // serious FPS cost on iOS canvas implementations.
+    beam: [
+      '..DGWD..',
+      '..DGWD..',
+      'FDGGWWDF',
+      'FDGGWWDF',
+      'FDGGWWDF',
+      'FDGGWWDF',
+      'FDGGWWDF',
+      'FDGGWWDF',
+      'FDGGWWDF',
+      'FDGGWWDF',
+      'FDGGWWDF',
+      'FDGGWWDF',
+      'FDGGWWDF',
+      'FDGGWWDF',
+      '..DGWD..',
+      '..DGWD..',
+    ],
   };
 
   // ---- baked sprites ------------------------------------------------------------
@@ -273,6 +296,35 @@ window.SI = window.SI || {};
     { box: '#9b6dff', ribbon: '#ffd23f' },
   ];
   S.presents = S.presentVariants.map((v) => bake(GRIDS.present, { X: v.box, G: v.ribbon }));
+
+  S.beam = bake(GRIDS.beam);
+  S.beamStraight = S.beam;
+
+  // Pre-rotated variants for the spread beam (level 3). Runtime rotation
+  // of the pixelated sprite at ±tilt produced staircase artifacts and
+  // stray fragments, so the tilt is baked once here — with smoothing on,
+  // which is fine for a one-time render. TILT must match the spread
+  // angles in game.js BEAM_SPECS, and the rotation below mirrors how
+  // drawBullets computes it (atan2(vy, vx) + PI/2).
+  function bakeRotated(cv, ang) {
+    const c = Math.abs(Math.cos(ang));
+    const s = Math.abs(Math.sin(ang));
+    const w = Math.ceil(cv.width * c + cv.height * s);
+    const h = Math.ceil(cv.width * s + cv.height * c);
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    const ctx = out.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(ang);
+    ctx.drawImage(cv, -cv.width / 2, -cv.height / 2);
+    return out;
+  }
+  const TILT = 0.3; // matches BEAM_SPECS spread angles in game.js
+  const tiltAng = Math.atan2(-Math.cos(TILT), Math.sin(TILT)) + Math.PI / 2;
+  S.beamRight = bakeRotated(S.beam, tiltAng);  // bullet drifting right
+  S.beamLeft = bakeRotated(S.beam, -tiltAng);  // bullet drifting left
 
   SI.Sprites = S;
   SI.PAL = PAL;

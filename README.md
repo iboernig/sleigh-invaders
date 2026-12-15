@@ -6,17 +6,20 @@ keep popping up on them — using the Lightwell sleigh's patch-beam.
 
 ## Play
 
-Open `index.html` in any modern desktop browser (keyboard required — there
-are no touch controls yet). No build step, no dependencies, no network
-access needed. Or serve it:
+Open `index.html` in any modern browser — desktop or mobile. No build
+step, no dependencies, no network access needed. Or serve it:
 
     python3 -m http.server 8080
     # → http://localhost:8080
 
 ## How it works
 
-- **Move:** ← → or A D — **Fire:** Space (or ↑ / W) — **Pause:** P —
-  **Mute:** M — **Confirm:** Enter
+- **Desktop — Move:** ← → or A D — **Fire:** Space (or ↑ / W) —
+  **Pause:** P — **Mute:** M — **Confirm:** Enter
+- **Touch — Steer:** drag anywhere on the canvas — **Fire:** hold your
+  finger down — **Start / resume:** tap — on-screen pause and mute
+  buttons sit in the bottom-right corner. Hybrid devices (touch laptops)
+  show the touch UI while keyboard controls keep working.
 - The patch-beam destroys attackers **and** patches CVE-infected presents.
   A patch consumes the shot — you're constantly triaging: shoot the threat
   or fix the vuln?
@@ -43,8 +46,10 @@ These hooks are for development and automated testing only — the game
 never calls them itself.
 
 `tests/bot.js` is a self-playing harness built on them. Copy the file's
-contents into the browser console while the game runs and it will play
-through the game, dodging bombs, patching CVEs, and logging its progress
+contents into the browser console on the title screen and it first runs
+a synthetic-touch smoke test (tap-to-start, drag steering, hold-to-fire,
+icon taps, GUI veto) that prints a pass/fail table, then plays on with
+the keyboard bot — dodging bombs, patching CVEs, and logging progress
 until it wins or dies. (The page CSP intentionally blocks `eval`, so
 fetch-and-eval tricks won't work — paste it.)
 
@@ -59,6 +64,15 @@ hardened `2.4` stream.
     podman build -t sleigh-invaders .
     podman run --rm -p 8080:8080 localhost/sleigh-invaders
     # → http://localhost:8080
+
+To playtest from a phone, publish the port and open the page from a
+device on the same network:
+
+    podman run --rm -p 0.0.0.0:8080:8080 localhost/sleigh-invaders
+    # → http://<host-ip>:8080
+    #
+    # Plain HTTP, no auth — fine for home-network playtesting; keep the
+    # publish short-lived on shared networks.
 
 Only the game itself ships in the image (`index.html`, `style.css`,
 `js/`) — the build context excludes the repo, docs, and tests, and the
@@ -83,7 +97,7 @@ Layout:
     js/sprites.js   palette, pixel grids, sprite baking
     js/levels.js    data-driven level configs
     js/audio.js     procedural SFX and jingles
-    js/input.js     keyboard state
+    js/input.js     keyboard + pointer/touch input
     js/entities.js  snow, particles, formation, player, presents, boss
     js/game.js      state machine, collisions, CVEs, HUD, screens
     js/main.js      fixed-timestep game loop

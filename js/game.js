@@ -163,11 +163,22 @@ window.SI = window.SI || {};
     p.stun = Math.max(0, p.stun - dt);
     p.cooldown = Math.max(0, p.cooldown - dt);
     if (p.stun > 0) return;
-    const dir = (IN.down('left') ? -1 : 0) + (IN.down('right') ? 1 : 0);
     const { totalW } = SI.teamLayout(p.reindeer);
-    p.x += dir * 300 * dt;
-    p.x = u.clamp(p.x, totalW / 2 + 6, C.W - totalW / 2 - 6);
-    if (IN.down('fire') && p.cooldown <= 0) fireBullets();
+    const minX = totalW / 2 + 6;
+    const maxX = C.W - totalW / 2 - 6;
+    if (IN.touch.active) {
+      // Drag-to-steer: follow the pointer at full speed — never teleport,
+      // so the difficulty balance is unchanged from keyboard play.
+      const d = IN.touch.x - p.x;
+      const maxStep = 300 * dt;
+      p.x += Math.abs(d) <= maxStep ? d : Math.sign(d) * maxStep;
+      p.x = u.clamp(p.x, minX, maxX);
+      if (p.cooldown <= 0) fireBullets();
+    } else {
+      const dir = (IN.down('left') ? -1 : 0) + (IN.down('right') ? 1 : 0);
+      p.x = u.clamp(p.x + dir * 300 * dt, minX, maxX);
+      if (IN.down('fire') && p.cooldown <= 0) fireBullets();
+    }
   }
 
   // ---- play: spawners -------------------------------------------------------------
@@ -383,8 +394,15 @@ window.SI = window.SI || {};
   }
 
   // ---- state updates -----------------------------------------------------------------
-  function updatePlay(dt) {
+  function updatePlay(taps, dt) {
     if (IN.pressed('pause')) G.paused = !G.paused;
+    // Touch: pause/mute icon hits (vetoed from steering in input.js),
+    // and tap-anywhere to leave the pause overlay.
+    for (const t of taps) {
+      if (hitRect(t, pauseRect())) G.paused = !G.paused;
+      else if (hitRect(t, muteRect())) AU.toggle();
+      else if (G.paused) G.paused = false;
+    }
     if (G.paused) return;
 
     updatePlayer(dt);
@@ -434,7 +452,7 @@ window.SI = window.SI || {};
     }
   }
 
-  function updateClear(dt) {
+  function updateClear(taps, dt) {
     G.stateT += dt;
     G.clearTick -= dt;
     if (G.clearTick <= 0 && G.clearShown < G.clearBonus) {
@@ -444,7 +462,7 @@ window.SI = window.SI || {};
       AU.SFX.tick();
     }
     const done = G.clearShown >= G.clearBonus;
-    if (IN.pressed('confirm')) {
+    if (IN.pressed('confirm') || taps.length) {
       addScore(G.clearBonus - G.clearShown);
       G.clearShown = G.clearBonus;
       advanceClear();
@@ -453,28 +471,31 @@ window.SI = window.SI || {};
     }
   }
 
-  function updateIntro(dt) {
+  function updateIntro(taps, dt) {
     G.stateT += dt;
-    if (G.stateT > 2.8 || (G.stateT > 0.5 && IN.pressed('confirm'))) startLevel();
+    // Enter skips immediately; taps need 0.5s so the "tap to start" tap
+    // can't also skip the intro (anti-double-tap guard).
+    const skip = IN.pressed('confirm') || (G.stateT > 0.5 && taps.length);
+    if (G.stateT > 2.8 || skip) startLevel();
   }
 
-  function updateTitle() {
-    if (IN.pressed('confirm') || IN.pressed('fire')) startGame();
+  function updateTitle(taps) {
+    if (IN.pressed('confirm') || IN.pressed('fire') || taps.length) startGame();
   }
 
-  function updateGameOver(dt) {
+  function updateGameOver(taps, dt) {
     G.stateT += dt;
-    if (G.stateT > 0.8 && IN.pressed('confirm')) G.state = 'title';
+    if (G.stateT > 0.8 && (IN.pressed('confirm') || taps.length)) G.state = 'title';
   }
 
-  function updateVictory(dt) {
+  function updateVictory(taps, dt) {
     G.stateT += dt;
     G.flybyX += 130 * dt;
     if (G.flybyX > C.W + 240) G.flybyX = -240;
     if (Math.random() < 0.35) {
       SI.Particles.sparkle(G.flybyX - 60 + u.rnd(-20, 20), 320, '#ffd23f');
     }
-    if (G.stateT > 1 && IN.pressed('confirm')) G.state = 'title';
+    if (G.stateT > 1 && (IN.pressed('confirm') || taps.length)) G.state = 'title';
   }
 
   // ---- drawing --------------------------------------------------------------------
@@ -527,10 +548,80 @@ window.SI = window.SI || {};
     for (let i = 0; i < G.lives; i++) {
       SI.blit(ctx, S.sleigh, 10 + i * 30, C.H - 24, 1.2);
     }
-    text(ctx, AU.muted ? 'MUTED [M]' : 'SOUND [M]', C.W - 8, C.H - 18, {
-      size: 9, align: 'right', color: '#4a5a70',
-    });
+    if (IN.isTouch) {
+      if (G.state === 'play') drawTouchIcons(ctx);
+    } else {
+      text(ctx, AU.muted ? 'MUTED [M]' : 'SOUND [M]', C.W - 8, C.H - 18, {
+        size: 9, align: 'right', color: '#4a5a70',
+      });
+    }
   }
+
+  // ---- touch GUI: tappable pause / mute icons --------------------------------
+  // Generous hitboxes (taps rarely land dead-center), bottom-right corner,
+  // clear of the lives icons on the left.
+  function pauseRect() { return { x: C.W - 76, y: C.H - 34, w: 34, h: 30 }; }
+  function muteRect() { return { x: C.W - 38, y: C.H - 34, w: 32, h: 30 }; }
+  function hitRect(p, r) {
+    return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+  }
+
+  function iconPlate(ctx, r) {
+    ctx.fillStyle = 'rgba(10,14,26,0.78)';
+    ctx.fillRect(Math.round(r.x + 2), Math.round(r.y + 2), r.w - 4, r.h - 4);
+    ctx.strokeStyle = 'rgba(200,215,235,0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(Math.round(r.x + 2) + 0.5, Math.round(r.y + 2) + 0.5, r.w - 5, r.h - 5);
+  }
+
+  function drawTouchIcons(ctx) {
+    const pr = pauseRect();
+    const mr = muteRect();
+    iconPlate(ctx, pr);
+    iconPlate(ctx, mr);
+
+    // Pause: two bars.
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(Math.round(pr.x + 11), Math.round(pr.y + 7), 4, 16);
+    ctx.fillRect(Math.round(pr.x + 19), Math.round(pr.y + 7), 4, 16);
+
+    // Mute: speaker + waves, or a red slash when muted.
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.moveTo(mr.x + 6, mr.y + 11);
+    ctx.lineTo(mr.x + 11, mr.y + 11);
+    ctx.lineTo(mr.x + 16, mr.y + 6);
+    ctx.lineTo(mr.x + 16, mr.y + 24);
+    ctx.lineTo(mr.x + 11, mr.y + 19);
+    ctx.lineTo(mr.x + 6, mr.y + 19);
+    ctx.closePath();
+    ctx.fill();
+    if (AU.muted) {
+      ctx.strokeStyle = '#ff4d4d';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(mr.x + 19, mr.y + 8);
+      ctx.lineTo(mr.x + 26, mr.y + 22);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(mr.x + 18, mr.y + 15, 5, -0.9, 0.9);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(mr.x + 18, mr.y + 15, 9, -0.8, 0.8);
+      ctx.stroke();
+    }
+  }
+
+  // Icon taps must not steer the sleigh — input.js asks this before
+  // binding a pointer to steering. Touch-only: desktop mouse clicks in
+  // the bottom-right stay ordinary steering input, not invisible buttons.
+  IN.guiTest = (x, y) =>
+    IN.isTouch &&
+    G.state === 'play' &&
+    (hitRect({ x, y }, pauseRect()) || hitRect({ x, y }, muteRect()));
 
   function drawCveLabels(ctx) {
     for (const pr of G.presents) {
@@ -551,26 +642,16 @@ window.SI = window.SI || {};
   }
 
   function drawBullets(ctx) {
-    ctx.save();
-    ctx.shadowColor = 'rgba(255,210,63,0.8)';
-    ctx.shadowBlur = 6;
+    // Baked beam sprites carry their own glow — no runtime shadowBlur,
+    // which is prohibitively slow on iOS canvas implementations. The
+    // spread beam's fixed tilt (±0.3 rad) has pre-baked variants so no
+    // runtime rotation is needed at all; if a future beam spec adds
+    // other angles, bake matching variants in sprites.js.
     for (const b of G.bullets) {
-      const tx = b.x - b.vx * 0.022;
-      const ty = b.y - b.vy * 0.022;
-      ctx.strokeStyle = '#ffd23f';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
+      const ang = Math.atan2(b.vy, b.vx) + Math.PI / 2;
+      const cv = Math.abs(ang) < 0.05 ? S.beamStraight : (ang > 0 ? S.beamRight : S.beamLeft);
+      SI.blit(ctx, cv, b.x - cv.width / 2, b.y - cv.height / 2, 1);
     }
-    ctx.restore();
   }
 
   function drawBombs(ctx) {
@@ -622,11 +703,15 @@ window.SI = window.SI || {};
     text(ctx, 'CHRISTMAS CVE DEFENSE', cx, 214, { size: 13, align: 'center', color: '#4dd6ff', ls: 4 });
 
     if (Math.sin(G.t * 4) > -0.25) {
-      text(ctx, 'PRESS ENTER TO START', cx, 342, { size: 15, align: 'center', color: '#ffffff', ls: 2 });
+      text(ctx, IN.isTouch ? 'TAP TO START' : 'PRESS ENTER TO START', cx, 342, { size: 15, align: 'center', color: '#ffffff', ls: 2 });
     }
     text(ctx, 'PROTECT THE PRESENTS · PATCH THE CVES', cx, 374, { size: 10, align: 'center', color: '#ff5ec4', ls: 1 });
-    text(ctx, 'MOVE: ARROWS / A D      FIRE: SPACE', cx, 404, { size: 10, align: 'center', color: '#aab8c8', ls: 1 });
-    text(ctx, 'PAUSE: P      MUTE: M', cx, 420, { size: 10, align: 'center', color: '#aab8c8', ls: 1 });
+    if (IN.isTouch) {
+      text(ctx, 'DRAG TO STEER · HOLD TO FIRE', cx, 404, { size: 10, align: 'center', color: '#aab8c8', ls: 1 });
+    } else {
+      text(ctx, 'MOVE: ARROWS / A D      FIRE: SPACE', cx, 404, { size: 10, align: 'center', color: '#aab8c8', ls: 1 });
+      text(ctx, 'PAUSE: P      MUTE: M', cx, 420, { size: 10, align: 'center', color: '#aab8c8', ls: 1 });
+    }
     text(ctx, 'HI-SCORE  ' + u.pad(Math.max(G.hi, G.score)), cx, 448, { size: 12, align: 'center', color: '#ffd23f', ls: 2 });
 
     SI.drawPlayer(ctx, { x: cx, y: 474, reindeer: 2 }, G.t);
@@ -670,7 +755,7 @@ window.SI = window.SI || {};
         text(ctx, 'NEXT: LEVEL ' + (G.levelIndex + 2) + ' - ' + nxt.name, cx, 358, { size: 12, align: 'center', color: '#4dd6ff', ls: 2 });
       }
       if (Math.sin(G.t * 4) > -0.25) {
-        text(ctx, 'PRESS ENTER', cx, 394, { size: 11, align: 'center', color: '#aab8c8', ls: 2 });
+        text(ctx, IN.isTouch ? 'TAP' : 'PRESS ENTER', cx, 394, { size: 11, align: 'center', color: '#aab8c8', ls: 2 });
       }
     }
   }
@@ -685,7 +770,7 @@ window.SI = window.SI || {};
     text(ctx, 'SCORE  ' + u.pad(G.score), cx, 282, { size: 14, align: 'center', color: '#ffffff', ls: 3 });
     text(ctx, 'HI-SCORE  ' + u.pad(Math.max(G.hi, G.score)), cx, 308, { size: 12, align: 'center', color: '#ffd23f', ls: 3 });
     if (G.stateT > 0.8 && Math.sin(G.t * 4) > -0.25) {
-      text(ctx, 'PRESS ENTER', cx, 362, { size: 12, align: 'center', color: '#aab8c8', ls: 2 });
+      text(ctx, IN.isTouch ? 'TAP' : 'PRESS ENTER', cx, 362, { size: 12, align: 'center', color: '#aab8c8', ls: 2 });
     }
   }
 
@@ -702,7 +787,7 @@ window.SI = window.SI || {};
     text(ctx, 'SCORE  ' + u.pad(G.score), cx, 478, { size: 13, align: 'center', color: '#ffffff', ls: 3 });
     text(ctx, 'HI-SCORE  ' + u.pad(Math.max(G.hi, G.score)), cx, 502, { size: 11, align: 'center', color: '#ffd23f', ls: 3 });
     if (Math.sin(G.t * 4) > -0.25) {
-      text(ctx, 'PRESS ENTER', cx, 534, { size: 11, align: 'center', color: '#aab8c8', ls: 2 });
+      text(ctx, IN.isTouch ? 'TAP' : 'PRESS ENTER', cx, 534, { size: 11, align: 'center', color: '#aab8c8', ls: 2 });
     }
   }
 
@@ -711,7 +796,7 @@ window.SI = window.SI || {};
     ctx.fillStyle = 'rgba(4,6,14,0.6)';
     ctx.fillRect(0, 0, C.W, C.H);
     text(ctx, 'PAUSED', cx, 256, { size: 26, align: 'center', color: '#ffd23f', ls: 6 });
-    text(ctx, 'PRESS P TO RESUME', cx, 300, { size: 11, align: 'center', color: '#aab8c8', ls: 2 });
+    text(ctx, IN.isTouch ? 'TAP TO RESUME' : 'PRESS P TO RESUME', cx, 300, { size: 11, align: 'center', color: '#aab8c8', ls: 2 });
   }
 
   // ---- public API ---------------------------------------------------------------------
@@ -720,18 +805,19 @@ window.SI = window.SI || {};
       if (G.frozen) return; // unfocused: halt intro/clear/title timers too
       G.t += dt;
       if (IN.pressed('mute')) AU.toggle();
+      const taps = IN.drainTaps();
       SI.Snow.update(dt, G.t);
       SI.Particles.update(dt);
       SI.Floats.update(dt);
       G.shake = Math.max(0, G.shake - 26 * dt);
 
       switch (G.state) {
-        case 'title': updateTitle(); break;
-        case 'intro': updateIntro(dt); break;
-        case 'play': updatePlay(dt); break;
-        case 'clear': updateClear(dt); break;
-        case 'gameover': updateGameOver(dt); break;
-        case 'victory': updateVictory(dt); break;
+        case 'title': updateTitle(taps); break;
+        case 'intro': updateIntro(taps, dt); break;
+        case 'play': updatePlay(taps, dt); break;
+        case 'clear': updateClear(taps, dt); break;
+        case 'gameover': updateGameOver(taps, dt); break;
+        case 'victory': updateVictory(taps, dt); break;
       }
     },
 
