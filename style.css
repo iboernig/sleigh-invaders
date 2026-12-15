@@ -1,0 +1,60 @@
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: radial-gradient(ellipse at 50% 18%, #1b2540 0%, #0b0f1c 55%, #05070d 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Courier New", monospace;
+  overflow: hidden;
+}
+
+.cabinet { text-align: center; user-select: none; }
+
+.marquee {
+  color: #ffd23f;
+  letter-spacing: 0.45em;
+  font-weight: bold;
+  font-size: clamp(13px, 2.1vh, 20px);
+  text-shadow: 0 0 14px rgba(255, 210, 63, 0.5), 0 3px 0 #8f1d1d;
+  margin-bottom: 12px;
+}
+
+.screen {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+  border: 12px solid #0d1119;
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 3px #232c40,
+    0 10px 60px rgba(60, 90, 190, 0.18),
+    inset 0 0 60px rgba(0, 0, 0, 0.55);
+  background: #000;
+}
+
+/* Canvas is 480x560 internally; scale to fit the window, keep the ratio. */
+canvas {
+  display: block;
+  width: min(94vw, calc(min(80vh, 840px) * 0.857));
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  background: #0a0e1c;
+}
+
+.scanlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0 2px, rgba(0, 0, 0, 0.16) 2px 4px),
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.35) 100%);
+}
+
+.plate {
+  color: #7c8ba1;
+  margin-top: 12px;
+  font-size: clamp(10px, 1.5vh, 13px);
+  letter-spacing: 0.32em;
+}

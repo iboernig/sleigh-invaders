@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sleigh Invaders — Christmas CVE Defense</title>
+  <meta name="description" content="A festive Space Invaders-style arcade game: Santa's Lightwell sleigh defends the presents and patches CVEs.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; img-src 'self' file: data:">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="cabinet">
+    <div class="marquee">SLEIGH&nbsp;INVADERS</div>
+    <div class="screen">
+      <canvas id="game" width="480" height="560"></canvas>
+      <div class="scanlines" aria-hidden="true"></div>
+    </div>
+    <div class="plate">🎄 CHRISTMAS CVE DEFENSE 🎄</div>
+  </div>
+  <script src="js/sprites.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/entities.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

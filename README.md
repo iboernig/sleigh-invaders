@@ -1,0 +1,68 @@
+# Sleigh Invaders 🎄
+
+A festive Space Invaders-style arcade game. Santa and his reindeer defend
+the Christmas presents from attackers from space — and patch the CVEs that
+keep popping up on them — using the Lightwell sleigh's patch-beam.
+
+## Play
+
+Open `index.html` in any modern desktop browser (keyboard required — there
+are no touch controls yet). No build step, no dependencies, no network
+access needed. Or serve it:
+
+    python3 -m http.server 8080
+    # → http://localhost:8080
+
+## How it works
+
+- **Move:** ← → or A D — **Fire:** Space (or ↑ / W) — **Pause:** P —
+  **Mute:** M — **Confirm:** Enter
+- The patch-beam destroys attackers **and** patches CVE-infected presents.
+  A patch consumes the shot — you're constantly triaging: shoot the threat
+  or fix the vuln?
+- A bomb hitting a CVE-infected present compromises it instantly. Patch fast.
+- Healthy presents soak 3 bomb hits each. Lose them all and Christmas is over.
+- If the invaders reach the present row, they break through. Game over.
+- Survive 3 levels:
+  1. **Script Kiddies** — Santa solo, single beam
+  2. **Botnet Brigade** — Rudolph joins → dual beam
+  3. **APT Offensive** — Dancer joins → spread beam, plus the Zero-Day
+     mothership boss with its aimed bombs
+- Clearing a level pays +100 per surviving present.
+- Extra life at 3,000 points (max 4 lives). High score is saved locally.
+
+## Testing
+
+Open the browser console on the page:
+
+    SI.Game.getState()              // read-only state snapshot
+    SI.Game._debug.startLevel(2)    // jump straight to level 3 (0-indexed)
+    SI.Game._debug.winGame()        // force the victory screen
+
+These hooks are for development and automated testing only — the game
+never calls them itself.
+
+`tests/bot.js` is a self-playing harness built on them. Copy the file's
+contents into the browser console while the game runs and it will play
+through the game, dodging bombs, patching CVEs, and logging its progress
+until it wins or dies. (The page CSP intentionally blocks `eval`, so
+fetch-and-eval tricks won't work — paste it.)
+
+## Tech
+
+Vanilla JS + Canvas 2D. All sprites are pixel grids in code
+(`js/sprites.js`) baked to offscreen canvases at load. All audio is
+procedural Web Audio (`js/audio.js`) — no asset files anywhere. Levels are
+pure data in `js/levels.js`, so difficulty tuning is just numbers.
+
+Layout:
+
+    index.html      page + arcade cabinet shell
+    style.css       CRT bezel, scanlines, scaling
+    js/sprites.js   palette, pixel grids, sprite baking
+    js/levels.js    data-driven level configs
+    js/audio.js     procedural SFX and jingles
+    js/input.js     keyboard state
+    js/entities.js  snow, particles, formation, player, presents, boss
+    js/game.js      state machine, collisions, CVEs, HUD, screens
+    js/main.js      fixed-timestep game loop
